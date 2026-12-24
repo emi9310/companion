@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Companion</title>
+<style>
+  :root { --cyan:#00e7e0; --cyan-dim:#0b4a4a; --bg:#05080a; --panel:#0e1416; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; }
+  body {
+    background:radial-gradient(120% 90% at 50% 0%, #0a1416 0%, var(--bg) 70%);
+    color:#dff; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    min-height:100%; padding:24px; gap:22px;
+  }
+  .eyes { display:flex; gap:18px; margin-bottom:4px; }
+  .eye {
+    width:52px; height:64px; border-radius:22px; background:var(--cyan);
+    box-shadow:0 0 22px 2px rgba(0,231,224,.55); animation:blink 4.2s infinite;
+  }
+  @keyframes blink { 0%,92%,100%{transform:scaleY(1)} 95%{transform:scaleY(.08)} }
+  h1 { font-size:20px; font-weight:600; letter-spacing:.5px; margin:0; color:#eafffe; }
+  .sub { font-size:13px; color:#6f8f8f; margin-top:-14px; text-align:center; max-width:320px; }
+  .card {
+    width:100%; max-width:380px; background:var(--panel); border:1px solid #16-2a2a;
+    border:1px solid #163233; border-radius:18px; padding:20px; display:flex;
+    flex-direction:column; gap:14px;
+  }
+  button {
+    appearance:none; border:none; border-radius:12px; padding:15px; font-size:16px;
+    font-weight:600; cursor:pointer; transition:transform .05s, opacity .2s;
+  }
+  button:active { transform:scale(.98); }
+  button:disabled { opacity:.4; cursor:default; }
+  .primary { background:var(--cyan); color:#02201f; }
+  .ghost { background:transparent; color:var(--cyan); border:1px solid var(--cyan); }
+  input {
+    width:100%; padding:15px; font-size:16px; border-radius:12px; border:1px solid #1d3b3c;
+    background:#07100f; color:#eafffe; outline:none;
+  }
+  input:focus { border-color:var(--cyan); }
+  .status { font-size:14px; text-align:center; min-height:20px; }
+  .ok { color:var(--cyan); } .err { color:#ff7a7a; } .muted { color:#6f8f8f; }
+  .row { display:flex; gap:10px; } .row input { flex:1; } .row button { flex:0 0 auto; padding:15px 20px; }
+  .hint { font-size:12px; color:#5a7777; text-align:center; line-height:1.5; }
+</style>
+</head>
+<body>
+  <div class="eyes"><div class="eye"></div><div class="eye"></div></div>
+  <h1>Companion</h1>
+  <p class="sub">Conectá tu aparatito por Bluetooth y mandale un mensaje de prueba.</p>
+
+  <div class="card">
+    <button id="connect" class="primary">Conectar por Bluetooth</button>
+    <div id="status" class="status muted">Sin conectar</div>
+
+    <div class="row" id="sendRow" style="display:none">
+      <input id="msg" type="text" placeholder="Escribí algo..." maxlength="40" value="Hola Emi!">
+      <button id="send" class="primary">Enviar</button>
+    </div>
+    <button id="disconnect" class="ghost" style="display:none">Desconectar</button>
+  </div>
+
+  <p class="hint">
+    En Android: abrir en <b>Chrome</b>.<br>
+    En iPhone: abrir en la app <b>Bluefy</b> (gratis).
+  </p>
+
+<script>
+const SERVICE_UUID = "c0de0001-feed-4b1d-9a1d-c0ffee000001";
+const RX_UUID      = "c0de0002-feed-4b1d-9a1d-c0ffee000002";
+
+let device = null, rxChar = null;
+const $ = id => document.getElementById(id);
+function setStatus(txt, cls){ const s=$("status"); s.textContent=txt; s.className="status "+(cls||"muted"); }
+
+async function connect() {
+  if (!navigator.bluetooth) {
+    setStatus("Este navegador no soporta Bluetooth web. En iPhone usá Bluefy.", "err");
+    return;
+  }
+  try {
+    setStatus("Buscando el Companion...", "muted");
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [SERVICE_UUID] }]
+    });
+    device.addEventListener("gattserverdisconnected", onDisconnected);
+    const server  = await device.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    rxChar = await service.getCharacteristic(RX_UUID);
+    setStatus("Conectado ✓", "ok");
+    $("sendRow").style.display = "flex";
+    $("disconnect").style.display = "block";
+    $("connect").style.display = "none";
+  } catch (e) {
+    setStatus("No se pudo conectar: " + (e.message || e), "err");
+  }
+}
+
+async function send() {
+  if (!rxChar) return;
+  const text = $("msg").value.trim();
+  if (!text) return;
+  try {
+    await rxChar.writeValue(new TextEncoder().encode(text));
+    setStatus('Enviado: "' + text + '" ✓', "ok");
+  } catch (e) {
+    setStatus("Error al enviar: " + (e.message || e), "err");
+  }
+}
+
+function onDisconnected() {
+  setStatus("Desconectado", "muted");
+  $("sendRow").style.display = "none";
+  $("disconnect").style.display = "none";
+  $("connect").style.display = "block";
+  rxChar = null;
+}
+
+function disconnect(){ if (device && device.gatt.connected) device.gatt.disconnect(); }
+
+$("connect").addEventListener("click", connect);
+$("send").addEventListener("click", send);
+$("disconnect").addEventListener("click", disconnect);
+$("msg").addEventListener("keydown", e => { if (e.key === "Enter") send(); });
+</script>
+</body>
+</html>
